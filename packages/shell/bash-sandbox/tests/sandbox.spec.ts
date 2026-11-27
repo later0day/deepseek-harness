@@ -515,7 +515,8 @@ describe('result facts', () => {
     expect(result.sandbox).toEqual({ mode: 'read-only', denied: false, enforcement: 'full' })
   })
 
-  it('reports a real permission failure as a sandbox denial with the mode it ran under', async () => {
+  // A root workstation cannot exhibit a real permission-denied failure.
+  it.skipIf(process.getuid?.() === 0)('reports a real permission failure as a sandbox denial with the mode it ran under', async () => {
     const { bash } = await setup()
     const deniedRoot = mkdtempSync(join(tmpdir(), 'dsh-sandbox-denied-'))
     try {

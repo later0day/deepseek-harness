@@ -59,8 +59,12 @@ function packGate(root: string, args: string[] = []): Gate {
     label: 'release pack fixture',
     displayCommand: 'pnpm exec node release pack fixture',
     command: process.execPath,
-    args: [pnpmEntry, '--dir', root, 'exec', process.execPath, '--import', tsxHook, packScript, '--family', 'vendor', '--out', 'packed', ...args],
-    env: { npm_execpath: pnpmEntry, DSH_PACK_FIXTURE: root, DSH_CLIENT_COMMIT_HASH: commit },
+    args: [pnpmEntry, '--dir', root, '--config.verify-deps-before-run=false', 'exec', process.execPath, '--import', tsxHook, packScript, '--family', 'vendor', '--out', 'packed', ...args],
+    // The gate's child pnpm runs inside a fixture workspace with no node_modules.
+    // pnpm's default verify-deps-before-run "install" would auto-install that
+    // workspace and run `prepare` on private and unselected projects, writing
+    // hooks.log entries the fixture's own scripts must be the only source of.
+    env: { npm_execpath: pnpmEntry, pnpm_config_verify_deps_before_run: 'false', DSH_PACK_FIXTURE: root, DSH_CLIENT_COMMIT_HASH: commit },
   }
 }
 

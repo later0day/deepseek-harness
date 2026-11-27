@@ -1014,7 +1014,7 @@ describe('searchMaxQueries is plugin config', () => {
     expect(JSON.stringify(schema?.parameters)).toContain('1–2 search queries')
     const out = await call('web_search', { queries: ['one', 'two', 'three'] })
     expect(out.isError).toBe(true)
-    expect(out.content).toEqual([{ type: 'text', text: 'Error: queries must contain at most 2 queries' }])
+    expect(out.content).toEqual([{ type: 'text', text: 'Error: invalid arguments: queries must contain at most 2 queries' }])
     expect(seen).toEqual([])
     await fiber.dispose()
   })
@@ -1041,7 +1041,7 @@ describe('searchMaxQueries is plugin config', () => {
     for (const query of queries) expect(text).toContain(`https://${query}.test/1`)
     expect(text).not.toContain('.test/2')
     const rejected = await call('web_search', { queries: [...queries, 'q10'] })
-    expect(rejected.content).toEqual([{ type: 'text', text: 'Error: queries must contain at most 10 queries' }])
+    expect(rejected.content).toEqual([{ type: 'text', text: 'Error: invalid arguments: queries must contain at most 10 queries' }])
     await fiber.dispose()
   })
 
