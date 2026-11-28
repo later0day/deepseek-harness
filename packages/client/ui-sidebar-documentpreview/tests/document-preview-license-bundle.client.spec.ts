@@ -50,10 +50,11 @@ describe('published document preview licenses', () => {
     try {
       // npm (npx-run vitest) prints a one-element array with a bare tarball
       // name; pnpm prints a bare object with the full pack-destination path.
+      type Packed = { filename: string; files: { path: string }[] }
       const packedJson = JSON.parse(runPnpm([
         'pack', '--json', '--pack-destination', output,
-      ], packageRoot, task.timeout))
-      const packed = (Array.isArray(packedJson) ? packedJson[0] : packedJson) as { filename: string; files: { path: string }[] }
+      ], packageRoot, task.timeout)) as Packed | [Packed]
+      const packed = Array.isArray(packedJson) ? packedJson[0] : packedJson
       const tarball = resolve(output, packed.filename)
       expect(existsSync(tarball)).toBe(true)
       expect(packed.files.map(file => file.path)).toContain('lib/client.js')
