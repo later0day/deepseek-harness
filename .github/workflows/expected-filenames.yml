@@ -18,11 +18,9 @@ env:
 jobs:
   expected-filenames:
     name: no golden filenames
-    runs-on: >-
-      ${{ vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404'
-          || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v6
 
       - name: Check tracked filenames
         run: scripts/check-expected-filenames.sh
