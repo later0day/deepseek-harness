@@ -323,14 +323,22 @@ export class SubagentManager {
     if (disposed.status === 'rejected') throw disposed.reason
   }
 
-  /** Visit published local child Agents without restoring absent members. */
+  /**
+   * Visit published local child Agents without restoring absent members.
+   * @param visit - callback for each accepted local child that is not closing.
+   */
   forEachResidentLocal(visit: (child: Agent) => void): void {
     for (const activation of this.resident.values()) {
       if (activation.kind === 'local' && activation.accepted && activation.closing === undefined) visit(activation.handle.agent)
     }
   }
 
-  /** Close admission to selected child identities, not the rest of their tree. */
+  /**
+   * Drain selected child subtrees without closing unrelated descendants.
+   * @param parent - live ancestor that owns the selected children.
+   * @param ids - child identities whose subtrees must drain.
+   * @returns completion after selected activations and pending materializations settle.
+   */
   async drainChildren(parent: Agent, ids: readonly SessionId[]): Promise<void> {
     const root = this.rootOf(parent)
     const selected = new Set(ids)
@@ -367,6 +375,11 @@ export class SubagentManager {
   /**
    * Deliver Host-authored input only within the exact sender's live subagent tree.
    * Unlike sendMessage this does not synthesize model-agent authorship.
+   * @param parent - live sender whose subagent tree authorizes delivery.
+   * @param childId - target member in the sender's live tree.
+   * @param content - prompt blocks to admit to the target inbox.
+   * @param options - message source, delivery mode, and cancellation signal.
+   * @returns identity of the prompt accepted by the target inbox.
    */
   async deliverHostPrompt(
     parent: Agent, childId: SessionId, content: ContentBlock[],

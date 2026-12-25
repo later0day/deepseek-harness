@@ -12,7 +12,7 @@ Pull-request checks queued independent jobs behind serialization introduced for 
 
 The planned peak in [ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) rises from seventeen to twenty-one worker jobs. That ceiling counts the two publisher smokes, both compatibility legs, and the Windows build running beside the Windows publisher smoke in the existing phase model.
 
-Concurrency-only serialization is removed from [ci.yml](../../../../.github/workflows/ci.yml) and [ci-windows.yml](../../../../.github/workflows/ci-windows.yml):
+[CI](../../../../.github/workflows/ci.yml) owns the job definitions in this checkout. The [workflow concurrency assertions](../../../../scripts/ci-workflow.spec.ts) require these independent publisher, compatibility and native Windows build lanes:
 
 - `publisher-isolated` sets `max-parallel: 2`, so its Linux and macOS smokes start together.
 - `node-compat` sets `max-parallel: 2` and no longer needs `publisher-isolated`, so both supported Node versions start with the other lanes.
