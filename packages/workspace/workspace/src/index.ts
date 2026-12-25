@@ -273,6 +273,7 @@ export class WorkspaceRegistry extends Service {
   private readonly environmentRecords: Environments
 
   private readonly host: WorkspaceEntityHost = {
+    mainDirectory: id => this.environments.mainDirectory(id),
     table: () => this.requireTable(),
     sessionIndexed: id => this.headers.has(id),
     readSessionHeader: id => this.readSessionHeader(id),
