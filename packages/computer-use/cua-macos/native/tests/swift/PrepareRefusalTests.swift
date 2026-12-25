@@ -12,13 +12,14 @@ import Testing
 
 /// Runs `resolve` as the first step of an operation that asked for its prepare frame. Returns the refusal, and
 /// records an issue when the operation was not refused or sent a frame.
-@MainActor private func refusal(_ resolve: () throws -> Void) async -> NativeFailure? {
+@MainActor private func refusal(_ resolve: @MainActor () throws -> Void) async -> NativeFailure? {
     let frames = Frames()
     let sendPrepare: OperationPrepare.Send = { @MainActor _, _ in frames.count += 1 }
     var failure: NativeFailure?
     do {
-        try await OperationPrepare.execute(sendPrepare: sendPrepare, deadline: .now + .seconds(5), resolve: resolve,
-                                           target: { _ in nil }, verify: { _ in }, perform: { _ in })
+        try await OperationPrepare.execute(sendPrepare: sendPrepare, deadline: .now + .seconds(5), isolation: MainActor.shared,
+                                           resolve: { _ in try await resolve() },
+                                           target: { _ in nil }, verify: { _ in }, perform: { _, _ in })
         Issue.record("The operation was not refused")
     } catch let error as NativeFailure {
         failure = error

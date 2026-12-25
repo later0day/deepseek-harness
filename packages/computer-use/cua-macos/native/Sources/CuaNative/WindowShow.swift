@@ -59,12 +59,21 @@ enum OtherSpaceWindow: Equatable {
 }
 
 extension AXWorker {
+    /// A resolved show action that retains the worker's actor isolation until it runs.
+    struct PreparedShow {
+        let perform: @isolated(any) () async throws -> JSONValue
+
+        init(@_inheritActorContext perform: @escaping @isolated(any) () async throws -> JSONValue) {
+            self.perform = perform
+        }
+    }
+
     /// Makes the checks that can refuse a show before anything acts, and returns the step that shows the window:
     /// the window to show is selected, and what restoring or expanding it needs is resolved. A hidden application
     /// exposes its windows only once it is unhidden, so for it the returned step selects after it unhides.
     func resolveShow(_ requested: UInt32?, owner: ProcessIdentity, access: AXAccess, cancellation: CancellationLatch,
                      deadline: ContinuousClock.Instant, sessionState: @escaping @Sendable () -> Bool?,
-                     shelf: StageManagerShelf?) async throws -> () async throws -> JSONValue {
+                     shelf: StageManagerShelf?) async throws -> PreparedShow {
         func result(_ id: UInt32, dispatched: Bool, changed: JSONValue) -> JSONValue {
             .object(["windowId": .string(String(id)), "dispatched": .bool(dispatched),
                      "foregroundChanged": changed])
@@ -106,7 +115,7 @@ extension AXWorker {
         }
         let hidden = try hiddenWindowIDsForShow(requested, owner: owner, access: access)
         let selected = hidden == nil ? try select() : nil
-        return {
+        return PreparedShow {
             if let hidden { try await restoration().unhide(windowIDs: hidden, on: self) }
             let unhidden = hidden != nil
             switch try selected ?? select() {
@@ -380,7 +389,7 @@ private final class WindowRestoration {
     /// Unhide the app on its own Spaces and return focus if unhiding brought it in front, including after cancellation.
     func unhide(windowIDs: [UInt32], on worker: isolated AXWorker) async throws {
         try checkTarget()
-        try await withCleanup(on: worker) {
+        do {
             try await ApplicationCatalog.unhideForShow(owner)
             await worker.showDispatched(owner, window: windowIDs.count == 1 ? windowIDs.first : nil)
             let until = min(deadline, ContinuousClock.now + .seconds(animation))
@@ -389,18 +398,17 @@ private final class WindowRestoration {
                 try await cancellation.pause(milliseconds: 16)
             }
             try await restoreFocus(on: worker)
+        } catch {
+            try await cleanup(on: worker)
+            throw error
         }
     }
 
-    private func withCleanup<T>(on worker: isolated AXWorker, _ body: () async throws -> T) async throws -> T {
-        do {
-            return try await body()
-        } catch {
-            try await CancellationLatch.forCleanup {
-                await releaseHelperForeground(on: worker)
-                if !handoffPending { try await restoreFocus(on: worker) }
-            }
-            throw error
+    /// Restores foreground ownership on the worker when the body fails, including after cancellation.
+    private func cleanup(on worker: isolated AXWorker) async throws {
+        try await CancellationLatch.forCleanup {
+            await releaseHelperForeground(on: worker)
+            if !handoffPending { try await restoreFocus(on: worker) }
         }
     }
 
@@ -408,7 +416,7 @@ private final class WindowRestoration {
              initial: (pid: Int32?, windowID: UInt32?)) async throws -> (id: UInt32, dispatched: Bool) {
         try checkTarget()
         guard NativePlatform.foregroundAppWindow() == initial else { throw unavailable("The foreground changed before restoration.") }
-        return try await withCleanup(on: worker) {
+        do {
             let dispatched: Bool
             switch selection {
             case .window(let id, let window):
@@ -459,6 +467,9 @@ private final class WindowRestoration {
                 guard let id = try await visibleAppWindow(on: worker, allowGrouping: false) else { throw unavailable("The application has no visible window after reopening.") }
                 return (id, dispatched)
             }
+        } catch {
+            try await cleanup(on: worker)
+            throw error
         }
     }
 

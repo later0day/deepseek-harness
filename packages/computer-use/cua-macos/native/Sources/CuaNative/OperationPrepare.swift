@@ -65,36 +65,36 @@ struct PointerTarget: Sendable {
     /// without a position in a window that the request names. Only a frame with pointer input waits for the client,
     /// and only while the request has time to wait. Other requests can act during that wait, so after it `verify`
     /// refuses an operation whose request was cancelled or whose window changed, and `resolve` runs again and makes
-    /// every check again. `perform` acts on the operation resolved last.
-    static func execute<Operation, Outcome>(
+    /// every check again. `perform` acts on the operation resolved last. Both async callbacks run on `isolation`,
+    /// keeping non-Sendable native objects on the actor that owns them.
+    static func execute<Isolation: Actor, Operation, Outcome>(
         sendPrepare: Send?, deadline: ContinuousClock.Instant,
-        now: () -> ContinuousClock.Instant = { .now }, isolation: isolated (any Actor)? = #isolation,
-        resolve: () async throws -> Operation, target: (Operation) throws -> PointerTarget?,
-        verify: (Operation) throws -> Void, perform: (Operation) async throws -> Outcome
+        now: () -> ContinuousClock.Instant = { .now }, isolation: isolated Isolation,
+        resolve: (isolated Isolation) async throws -> Operation, target: (Operation) throws -> PointerTarget?,
+        verify: (Operation) throws -> Void, perform: (isolated Isolation, Operation) async throws -> Outcome
     ) async throws -> Outcome {
-        var operation = try await resolve()
-        // The only place that sends a prepare frame. A request that did not ask for one does not reach target, so
-        // it reads no window or element bounds for it.
+        var operation = try await resolve(isolation)
+        // A request that did not ask for a prepare frame does not reach target, so it reads no window or element bounds for it.
         if let sendPrepare {
             let pointer = try target(operation)
             let start = now()
             if let latest = pointer.map({ waitDeadline(deadline, for: $0.gesture, from: start) }), start < latest {
                 try await sendPrepare(pointer, latest)
                 try verify(operation)
-                operation = try await resolve()
+                operation = try await resolve(isolation)
             } else {
                 try await sendPrepare(pointer, nil)
             }
         }
-        return try await perform(operation)
+        return try await perform(isolation, operation)
     }
 
     /// Runs an operation that has no position and nothing more to resolve: a request that asked for it sends its
-    /// `prepare` frame, and `perform` acts without waiting.
-    static func execute<Outcome>(sendPrepare: Send?, isolation: isolated (any Actor)? = #isolation,
-                                 perform: () async throws -> Outcome) async throws -> Outcome {
-        try await execute(sendPrepare: sendPrepare, deadline: .now, isolation: isolation,
-                          resolve: {}, target: { _ in nil }, verify: { _ in }, perform: { _ in try await perform() })
+    /// `prepare` frame, and `perform` acts on the main actor without waiting.
+    static func execute<Outcome>(sendPrepare: Send?,
+                                 perform: @MainActor () async throws -> Outcome) async throws -> Outcome {
+        if let sendPrepare { try await sendPrepare(nil, nil) }
+        return try await perform()
     }
 
     /// Calls `send`, then returns when the client answers `dispatch`, when `latest` passes, or when the request's
