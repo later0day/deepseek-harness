@@ -87,7 +87,7 @@ func onlyAPositionInsideTheWindowIsPointerInput(_ x: Double, _ y: Double, _ insi
 /// Runs one operation whose request has `remaining` until its deadline. The first resolve returns "operation" and
 /// the one after a wait returns "current"; `during` runs while the request waits for the client's answer.
 @MainActor private func run(_ steps: Steps, sendsPrepare: Bool = true, target: PointerTarget? = nil,
-                            remaining: Duration = .seconds(5), resolve: () throws -> Void = {},
+                            remaining: Duration = .seconds(5), resolve: @escaping @MainActor () throws -> Void = {},
                             verify: () throws -> Void = {}, during: @escaping @MainActor () throws -> Void = {}) async throws -> String {
     let now = ContinuousClock.now
     let sendPrepare: OperationPrepare.Send = { @MainActor target, latest in
@@ -97,17 +97,22 @@ func onlyAPositionInsideTheWindowIsPointerInput(_ x: Double, _ y: Double, _ insi
         try during()
     }
     var resolved = 0
+    let resolveOperation: @MainActor () throws -> String = {
+        steps.values.append("resolve")
+        try resolve()
+        resolved += 1
+        return resolved == 1 ? "operation" : "current"
+    }
+    let performOperation: @MainActor (String) -> String = { operation in
+        steps.values.append("perform \(operation)")
+        return "result"
+    }
     return try await OperationPrepare.execute(
-        sendPrepare: sendsPrepare ? sendPrepare : nil, deadline: now.advanced(by: remaining), now: { now },
-        resolve: { () throws -> String in
-            steps.values.append("resolve")
-            try resolve()
-            resolved += 1
-            return resolved == 1 ? "operation" : "current"
-        },
+        sendPrepare: sendsPrepare ? sendPrepare : nil, deadline: now.advanced(by: remaining), now: { now }, isolation: MainActor.shared,
+        resolve: { _ in try await resolveOperation() },
         target: { (operation: String) throws -> PointerTarget? in steps.values.append("target \(operation)"); return target },
         verify: { (operation: String) throws -> Void in steps.values.append("verify \(operation)"); try verify() },
-        perform: { (operation: String) throws -> String in steps.values.append("perform \(operation)"); return "result" })
+        perform: { _, operation in await performOperation(operation) })
 }
 
 private let pointer = PointerTarget(windowID: 7, position: WindowPoint(x: 20, y: 30), gesture: .move)
@@ -192,4 +197,53 @@ private let pointer = PointerTarget(windowID: 7, position: WindowPoint(x: 20, y:
         try await run(steps, target: pointer, verify: { throw NativeFailure(code: "WINDOW_CHANGED", message: "Window moved or resized") })
     }
     #expect(steps.values == ["resolve", "target operation", "prepare 7 waiting", "verify operation"])
+}
+
+/// Native operation values remain mutable and owned by the worker across suspension points.
+private final class PreparedValue {
+    let revision: Int
+    var performed = false
+    init(revision: Int) { self.revision = revision }
+}
+
+private actor PreparedValues {
+    private var values: [PreparedValue] = []
+
+    private func resolve() async -> PreparedValue {
+        assertIsolated()
+        await Task.yield()
+        let value = PreparedValue(revision: values.count + 1)
+        values.append(value)
+        return value
+    }
+
+    func run() async throws -> (resolved: Int, performed: [Int], retained: Bool) {
+        let outcome = try await OperationPrepare.execute(
+            sendPrepare: { _, _ in await Task.yield() }, deadline: .now + .seconds(30), isolation: self,
+            resolve: { worker in await worker.resolve() }, target: { _ in pointer },
+            verify: { _ in self.assertIsolated() },
+            perform: { worker, value in
+                worker.assertIsolated()
+                await Task.yield()
+                value.performed = true
+                return value
+            })
+        return (values.count, values.filter(\.performed).map(\.revision), outcome === values.last)
+    }
+}
+
+@Test func prepareKeepsNativeOperationAndOutcomeOnTheirOwningActor() async throws {
+    let result = try await PreparedValues().run()
+    #expect(result.resolved == 2)
+    #expect(result.performed == [2])
+    #expect(result.retained)
+}
+
+@MainActor @Test func anOperationWithoutAPositionKeepsItsNativeOutcomeOnTheMainActor() async throws {
+    let outcome = try await OperationPrepare.execute(sendPrepare: nil) {
+        MainActor.assertIsolated()
+        await Task.yield()
+        return PreparedValue(revision: 1)
+    }
+    #expect(outcome.revision == 1)
 }

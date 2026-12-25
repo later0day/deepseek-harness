@@ -148,7 +148,8 @@ func refusesInvalidSharedConfiguration(_ name: String, _ value: JSONValue) throw
     #expect(failure?.message == "path is occupied")
     #expect(try SharedHelperOptions.startupFailure(at: other.failurePath) == nil)
     var info = stat()
-    #expect(lstat(try #require(options.failurePath), &info) == 0)
+    let failurePath = try #require(options.failurePath)
+    #expect(lstat(failurePath, &info) == 0)
     #expect(info.st_mode & 0o777 == 0o600)
 }
 

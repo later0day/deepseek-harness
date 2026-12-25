@@ -247,7 +247,14 @@ actor AXWorker {
     private struct ResolvedOperation {
         var pointer: PointerSource = .none
         var route: WindowRoute?
-        let perform: () async throws -> DriverOutcome
+        let perform: @isolated(any) () async throws -> DriverOutcome
+
+        init(pointer: PointerSource = .none, route: WindowRoute? = nil,
+             @_inheritActorContext perform: @escaping @isolated(any) () async throws -> DriverOutcome) {
+            self.pointer = pointer
+            self.route = route
+            self.perform = perform
+        }
     }
 
     /// Where an operation acts in its window, for a request whose `prepare` frame carries pointer input.
@@ -270,9 +277,9 @@ actor AXWorker {
         guard !closed else { throw NativeFailure(code: "NATIVE_CLOSED", message: "Helper is closing") }
         var prepared: WindowRoute?
         return try await OperationPrepare.execute(
-            sendPrepare: sendPrepare, deadline: deadline,
-            resolve: {
-                try await self.resolve(method, deadline: deadline, params: params, catalog: catalog, installed: installed, trace: trace,
+            sendPrepare: sendPrepare, deadline: deadline, isolation: self,
+            resolve: { worker in
+                try await worker.resolve(method, deadline: deadline, params: params, catalog: catalog, installed: installed, trace: trace,
                                        keyboardActivity: keyboardActivity, pointerDown: pointerDown)
             },
             target: { operation in
@@ -286,7 +293,7 @@ actor AXWorker {
                 if let prepared { try WindowPointerInput.validateWindow(prepared) }
                 if let route = operation.route, route.windowID != prepared?.windowID { try WindowPointerInput.validateWindow(route) }
             },
-            perform: { operation in try await operation.perform() })
+            perform: { _, operation in try await operation.perform() })
     }
 
     /// The pointer input that a request sends in its `prepare` frame, with the window whose bounds place it. A request
@@ -431,7 +438,7 @@ actor AXWorker {
             let show = try await resolveShow(params.optionalWindowID(), owner: identity, access: ax(), cancellation: cancellation,
                                              deadline: deadline, sessionState: sessionState, shelf: shelf)
             return ResolvedOperation {
-                let result = try await show()
+                let result = try await show.perform()
                 _ = try self.validateIdentity(handle)
                 try NativePlatform.requireUnlocked(self.observeSession())
                 return .result(result)
@@ -653,7 +660,8 @@ actor AXWorker {
             guard let bounds = try ax().bounds(selected), bounds.width > 0, bounds.height > 0 else {
                 throw NativeFailure(code: "NATIVE_ERROR", message: "Element has no pointer bounds")
             }
-            let window = try WindowGeometry.resolve(owner: owner, windowID: id) { try ax().bounds(node) }
+            let access = ax()
+            let window = try WindowGeometry.resolve(owner: owner, windowID: id) { try access.bounds(node) }
             let point = WindowPoint(x: bounds.x + bounds.width / 2 - window.bounds.x, y: bounds.y + bounds.height / 2 - window.bounds.y)
             let route = WindowRoute(owner: owner, windowID: window.windowID, bounds: window.bounds)
             try WindowPointerInput.validate(point, in: route)
