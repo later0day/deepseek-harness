@@ -1132,12 +1132,6 @@ export class SubagentManager {
           await workingDirectory.set(child, create.cwd, inputs.signal, create.delegatedPolicies.execHosts?.host)
         }
         if (inputs.composition.agentPreset === undefined) await applyChildComposition(childCtx, create?.parent, inputs.composition)
-        if (inputs.outputSchema !== undefined) {
-          structured = attachStructuredRuntime(childCtx, inputs.outputSchema, () =>
-            child.inbox.nextStep.length === 0
-            && child.inbox.nextTurn.length === 0,
-          )
-        }
         this.host.setupContinuable(childCtx, child)
       }
       const agents = this.ownerCtx.agents

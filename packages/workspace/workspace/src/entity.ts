@@ -46,6 +46,9 @@ export class WorkspaceSessionOwnedError extends HarnessError {
  * environments, and the registry's operation queue.
  */
 export interface WorkspaceEntityHost {
+  /** Read the current main directory for legacy fork plugins. */
+  mainDirectory(id: EnvironmentId): string
+
   /**
    * Resolve the open `workspaces` table.
    * @returns the table; throws while the registry has not started yet.
@@ -111,6 +114,11 @@ export class WorkspaceEntity implements Workspace {
 
   get defaultEnvironmentId(): EnvironmentId {
     return this.record.defaultEnvironmentId
+  }
+
+  /** Legacy plugins read this projection. Workspace identity remains the id. */
+  get path(): string {
+    return this.host.mainDirectory(this.defaultEnvironmentId)
   }
 
   get title(): string {
