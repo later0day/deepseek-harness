@@ -180,13 +180,13 @@ pi-ai 检查会在内存中重新生成预期元数据。数据过期时，检�
 
 ### CI 门禁
 
-keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若干宽粒度 lane，并在受支持的 Node 版本上运行一组较小的兼容性检查。产物消费方在各自 lane 内等待一次 build。覆盖率分区复用按平台和运行器池隔离的文件耗时，在配置的 worker 上限内均衡工作量。在拉取请求上，[CI Windows](../.github/workflows/ci-windows.yml) 和 [CI Python](../.github/workflows/ci-python.yml) 是独立的工作流，你可以分别重新运行。必需 benchmark 在标准 GitHub 托管 Linux 上独立运行；[benchmark 运行器说明](../benchmarks/AGENTS.md)拥有路由及 job 超时。单独的真实 API 工作流按其配置的 worker 上限运行 `pnpm run test:e2e`。当前门禁和 job 清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
+keyless [CI 工作流](../.github/workflows/ci.yml) 将 Linux 检查分组到独立通道，并包含 Node 兼容性、原生 Windows 和 Python SDK 作业。Python 运行时构建使用可复用的[单可执行文件工作流](../.github/workflows/build-exe-for-python-sdk.yml)。需要重试时，在 CI 运行中重新运行受影响作业。必需 benchmark 在标准 GitHub 托管 Linux 上运行；[benchmark 运行器说明](../benchmarks/AGENTS.md)拥有路由及 job 超时。单独的真实 API 工作流按其配置的 worker 上限运行 `pnpm run test:e2e`。当前门禁和作业清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
 
-每次推送到 master 时，[CI master](../.github/workflows/ci-master.yml) 都会运行 Wine，并调用与拉取请求相同的 Linux、Windows 和 Python 工作流。[Python 运行时 CI](../.github/workflows/build-exe-for-python-sdk.yml) 在拉取请求上只检查 Linux x64 和 Windows x64，使用 `build:artifacts` 构建。推送到 master 时，这两个目标采用相同的构建方式，其余三个目标（Linux ARM64 和两种 macOS 架构）执行完整构建。
+每次推送到 master 时，[CI master](../.github/workflows/ci-master.yml) 都会运行 Wine 以及串行的 Linux、macOS 和原生 Windows 检查。[Python 运行时 CI](../.github/workflows/build-exe-for-python-sdk.yml) 通过拉取请求工作流检查 Linux x64 和 Windows x64，CI master 则选择 Linux ARM64 和两种 macOS 架构。可复用工作流拥有各选定目标的构建模式和验证步骤。
 
-每次 master 推送的检查相互独立，运行器容量允许时可以并行执行。后续推送和手动运行既不会替换排队中的检查，也不会取消正在执行的检查。这一规则适用于 CI master 及其嵌套工作流、[E2E](../.github/workflows/e2e.yml)、[dsh](../.github/workflows/release.yml) 和 [vendor](../.github/workflows/release-vendor.yml) 发布演练、[Sandbox](../.github/workflows/sandbox.yml)，以及路径匹配时触发的 [Node Addon System](../.github/workflows/node-addon-system.yml)。更新拉取请求时，工作流会取消该拉取请求的旧运行。
+每次 master 推送的检查相互独立，运行器容量允许时可以并行执行。后续推送和手动运行既不会替换排队中的检查，也不会取消正在执行的检查。这一规则适用于 CI master 及其嵌套工作流、[E2E](../.github/workflows/e2e.yml)、[dsh](../.github/workflows/release.yml) 和 [vendor](../.github/workflows/release-vendor.yml) 发布演练、[Sandbox](../.github/workflows/sandbox.yml)；[原生系统开发说明](../native/README.zh.md)介绍原生 addon 的构建。更新拉取请求时，工作流会取消该拉取请求的旧运行。
 
-在分支保护中，将 `windows checks passed` 设为拉取请求的必需检查。两个 `windows-coverage` 分片都必须成功，且 `windows-coverage-report` 必须确认每个文件的覆盖率都已达标。分片和报表均无需单独设置分支保护规则。Windows 观察性步骤失败不会阻止合并。
+对于拉取请求，使用 `all checks passed` 判定作为聚合合并检查。它的 `needs` 列表定义哪些作业阻止该判定通过。覆盖率阈值和 Windows 观察性步骤以工作流中的命令及失败设置为准；当前源码未配置单独的 Windows 判定。
 
 [CI standby](../.github/workflows/ci-standby.yml) 每天定时检查两次自托管运行器池，不随推送触发。不带凭据的依赖布局检查和 dsh/vendor 打包演练仅在 `DSH_CI_FAILOVER_LINUX=selfhosted` 且事件为受信任的 master 推送或同仓库、非 fork、非 Dependabot 拉取请求时使用 Linux 自托管池。手动演练和发布仍使用托管运行器。运行器选择和容量限制见[故障切换手册](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md)。
 

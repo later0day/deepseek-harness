@@ -507,6 +507,45 @@ async resolveName(caller: Agent, name: string, signal: AbortSignal): Promise<Ses
 async waitForTreeWork(root: Agent): Promise<boolean>
 
 /**
+ * Register policy for every delivery to an existing subagent, including browser prompts
+ * and internal settlement notices. A rejection prevents cold restoration or inbox
+ * admission. Callers own the returned disposer through their plugin's effect scope.
+ * @param guard - validates the tree root and target Session without restoring it.
+ * @returns registration disposer.
+ */
+registerDeliveryGuard(guard: (root: Agent, targetId: SessionId) => void | Promise<void>): () => void
+
+/**
+ * Install per-child state during the factory setup, before the first accepted input.
+ * Existing resident continuable children are installed synchronously on registration.
+ * Each returned child cleanup runs on child disposal or registration removal.
+ * @param setup - synchronous fresh/cold-resume setup for a local child.
+ * @returns registration disposer.
+ */
+registerContinuableSetup(setup: (childCtx: Context, child: Agent) => void | (() => void)): () => void
+
+/**
+ * Deliver Host-authored content using the original message source and requested
+ * inbox destination. Only the exact live parent of a managed tree can send to
+ * that tree; cancellation governs work until inbox acceptance.
+ * @param parent - exact live ancestor or tree root initiating delivery.
+ * @param childId - recipient's durable Session id.
+ * @param content - model-visible prompt content.
+ * @param options - source, cancellation, and queue or steer destination.
+ * @returns accepted message id.
+ */
+deliverHostPrompt( parent: Agent, childId: SessionId, content: ContentBlock[], options: { readonly source: MessageSource; readonly signal: AbortSignal; readonly delivery: SubagentDelivery }, ): Promise<MessageId>
+
+/**
+ * Stop only the selected managed children and their descendants. Work admitted
+ * before the cutoff settles before return; unrelated siblings remain live.
+ * @param parent - exact live ancestor authorized to stop its descendants.
+ * @param ids - child Session ids selected for closure.
+ * @returns after targeted cleanup and pending starts settle.
+ */
+async drainChildren(parent: Agent, ids: readonly SessionId[]): Promise<void>
+
+/**
  * Steer one model-authored message to another member of the same subagent tree.
  * A running target receives it at its next step; an idle target starts a turn.
  * A cold target resumes under its runtime subagent tree root without restoring
@@ -645,7 +684,7 @@ registerProvider(provider: SubagentProvider): () => void
 getProvider(name: string): SubagentProvider | undefined
 ```
 
-Types: [Agent](core.md) · [ContentBlock](llm-streaming.md) · [MessageId](llm-streaming.md) · [ModelSelection](core.md) · [SessionId](core.md)
+Types: [Agent](core.md) · [ContentBlock](llm-streaming.md) · [MessageId](llm-streaming.md) · [MessageSource](llm-streaming.md) · [ModelSelection](core.md) · [SessionId](core.md)
 
 Source: [`packages/subagent/subagent/src/index.ts`](../../packages/subagent/subagent/src/index.ts)
 
