@@ -64,7 +64,7 @@ pnpm exec tsx scripts/build-exe-for-ssh-helper.ts
 
 载体通过仓库带补丁的 `pkg --sea` 流程内嵌完整依赖集合。入口分派 SSH helper、托管子进程启动器或 PTC worker。共享的[部署函数](../../../scripts/executable-packaging.ts) 也用于 Python SDK 构建器。生产部署会在调用构建工具前恢复开发依赖安装状态，避免 pnpm 的自动依赖检查将它们删除。
 
-操作系统必须从真实文件执行 Landlock 和 PTY 启动器。进程内的解析钩子将 system 包指向随包分发的原生目录；node-pty 使用其既有的相对可执行文件定位 spawn-helper 的约定。二进制检查在打包前覆盖内嵌原生模块，并在发布前覆盖外部资源。
+操作系统必须从真实文件执行 Landlock 和 PTY 启动器。对于压缩包外的 PTC 文件，进程内的解析钩子从内嵌运行时解析 system 包，并将它指向随包分发的原生目录；node-pty 使用其既有的相对可执行文件定位 spawn-helper 的约定。二进制检查在打包前覆盖内嵌原生模块，并在发布前覆盖外部资源。
 
 </details>
 
@@ -92,7 +92,6 @@ None，因为这个私有进程载体不注册面向模型的工具或提示内�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 本 fork 的可执行文件构建会拒绝不完整的依赖清单，其中缺少 `dsh-attachment`、`dsh-error`、`dsh-session-data` 和 `dsh-session-data-persisted`。生成发行压缩包前，请补齐 `--dry-run` 报告的缺失条目。
 - 构建目标不包含 Windows 和基于 musl 的 Linux。沙箱可用性仍取决于目标内核和系统工具。
 - 自动下载、部署、更新和连接 UI 独立于发行包生产。
 - 可执行文件接受私有 worker 调用，不接受任意 Node CLI 参数。项目中的 `node` 命令和嵌套 JavaScript 子进程需要单独安装 Node。
