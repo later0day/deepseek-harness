@@ -141,9 +141,9 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
   // `instanceof` checks need the worktree service's own class instance.
   '@deepseek-ai/dsh-experimental-worktree': ['WorktreeError'],
-  // Stateless; the injected WebServer remains a peer. The adaptive directory picker's boot resolution hands only a
-  // scalar address text to isLoopbackHost, a pure predicate; it shares no WebServer instance through it.
-  '@deepseek-ai/dsh-host-webserver': ['isLoopbackHost', 'normalizeBindAddress'],
+  // Stateless; the injected WebServer remains a peer. Connection and directory-picker boot pass only scalar
+  // bind-address text to these helpers, sharing no WebServer instance through them.
+  '@deepseek-ai/dsh-host-webserver': ['isLoopbackHost', 'isWildcardHost', 'normalizeBindAddress'],
   // A server saved from the Connectors form must match the installed MCP manager's server row schema.
   '@deepseek-ai/dsh-mcp-manager/server': ['Config'],
   // The IM bot page maps connector failures with `instanceof ImConnectorError`; Status is a stateless constant of the
