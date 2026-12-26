@@ -64,7 +64,7 @@ For changes to helper startup, native dependencies or packaging, build and verif
 
 The carrier embeds its closed dependency set with the repository’s patched `pkg --sea` pipeline. Its entry dispatches the SSH helper, managed subprocess runner or PTC worker. Shared [deployment helpers](../../../scripts/executable-packaging.ts) also serve the Python SDK builder. Production deploy restores development installation state before invoking build tools, so pnpm’s automatic dependency check cannot prune them.
 
-The operating system must execute the Landlock and PTY launchers from real files. A process-local resolution hook points the system package at its co-shipped native directory; node-pty uses its existing executable-relative spawn-helper convention. Binary inspection covers the embedded native modules before packaging and the external resources before publication.
+The operating system must execute the Landlock and PTY launchers from real files. A process-local resolution hook resolves the system package from the embedded runtime for PTC files outside the archive and points it at its co-shipped native directory; node-pty uses its existing executable-relative spawn-helper convention. Binary inspection covers the embedded native modules before packaging and the external resources before publication.
 
 </details>
 
@@ -92,7 +92,6 @@ The carrier adds no request-prefix content.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- This fork's executable build rejects an incomplete dependency list for `dsh-attachment`, `dsh-error`, `dsh-session-data` and `dsh-session-data-persisted`. Resolve the missing entries reported by `--dry-run` before producing release archives.
 - Windows and musl-based Linux are not build targets. Sandbox availability still depends on the target kernel and system tools.
 - Automatic download, deployment, updates and connection UI are separate from archive production.
 - The executable accepts private worker invocations, not arbitrary Node CLI arguments. Project `node` commands and nested JavaScript subprocesses need their own Node installation.

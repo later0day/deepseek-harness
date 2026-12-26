@@ -92,6 +92,7 @@ export function artifactComposition(
   connection: { id: string; name: string; config: object }, workspace: string, ptc: keyof typeof PTC_EXECUTION = 'per-call',
 ): string {
   const rows = [
+    { id: 'session-data', name: '@deepseek-ai/dsh-session-data-persisted' },
     { id: 'projections', name: '@deepseek-ai/dsh-session-projection' },
     { id: 'policy', name: '@deepseek-ai/dsh-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
     connection,

@@ -21,6 +21,10 @@ export async function runSshHelperRuntime(): Promise<void> {
   registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === platformPackage) return { url: pathToFileURL(nativeManifest).href, shortCircuit: true }
+      // PTC program files live outside SEA; the embedded runtime owns their system API.
+      if (specifier.startsWith('@deepseek-ai/node-addon-system/')) {
+        return nextResolve(specifier, { ...context, parentURL: import.meta.url })
+      }
       return nextResolve(specifier, context)
     },
   })
